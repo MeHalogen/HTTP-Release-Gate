@@ -28,11 +28,35 @@ jobs:
         run: |
           docker build -t release-check:ci .
           docker run --rm --network none release-check:ci --demo healthy
+      - name: Start isolated HTTP fixture for the composite action
+        run: |
+          mkdir -p "$RUNNER_TEMP/fixture"
+          printf 'ok' > "$RUNNER_TEMP/fixture/ready"
+          printf '{"products":[]}' > "$RUNNER_TEMP/fixture/work"
+          python3 -m http.server 18887 --bind 127.0.0.1 --directory "$RUNNER_TEMP/fixture" > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo "FIXTURE_PID=$!" >> "$GITHUB_ENV"
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:18887/ready
+      - name: Exercise the action on the runner
+        id: local-check
+        uses: ./
+        with:
+          port: '18887'
+          require-key: products
+      - name: Verify action outputs
+        env:
+          DECISION: ${{ steps.local-check.outputs.decision }}
+          RATE: ${{ steps.local-check.outputs.success-pct }}
+        run: |
+          test "$DECISION" = pass
+          test "$RATE" = 100.0
+          kill "$FIXTURE_PID"
+      - name: Verify portable app, Prometheus metrics and sample HTML
+        run: bash tools/verify_release.sh
       - name: Capture measured release decision
         run: |
           mkdir -p evidence
           python -m pip wheel --no-deps --wheel-dir evidence .
-          release-check --demo healthy --format json > evidence/healthy.json
+          (cd evidence && sha256sum release-check.pyz *.whl > SHA256SUMS)
           python release_lab.py --scenario regression > evidence/result.json
       - uses: actions/upload-artifact@v7
         with:
@@ -63,7 +87,7 @@ jobs:
           path: walkthrough-output/
   publish:
     needs: loopback-tests
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.2.0 ')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.3.0 ')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -76,4 +100,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.2.0 evidence/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v0.2.0 · Release Check" --notes "Installable CLI, local HTTP and JSON checks, Docker support, CI examples and a Kubernetes rollout check. Validation: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create v0.3.0 evidence/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v0.3.0 · Release Check" --notes "Download release-check.pyz and run python3 release-check.pyz --interactive with Python 3.10+. Compare two builds, inspect an HTML report, use the GitHub Action or export Prometheus metrics. Open comparison.html locally to inspect a sample. Validation: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

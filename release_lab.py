@@ -21,7 +21,7 @@ class LabService:
         self.requests = 0
 
     def activate(self, release: str):
-        if release not in {"stable", "healthy", "regression"}:
+        if release not in {"stable", "healthy", "regression", "login", "drift"}:
             raise ValueError("Unknown release")
         self.release = release
         self.requests = 0
@@ -32,6 +32,8 @@ class LabService:
         if path != "/work":
             return 404
         self.requests += 1
+        if self.release == "drift" and self.requests == 9:
+            return 503
         # Readiness stays green while intermittent workload requests fail.
         return 503 if self.release == "regression" and self.requests in {4, 9, 14} else 200
 
@@ -41,9 +43,10 @@ def serve(service: LabService):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             status = service.status(self.path)
-            body = json.dumps({"status": status}).encode()
+            login = service.release == "login" and self.path == "/work"
+            body = b"<html>Log in</html>" if login else json.dumps({"status": status}).encode()
             self.send_response(status)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "text/html" if login else "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

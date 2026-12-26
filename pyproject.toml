@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "release-reliability"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check a local HTTP endpoint against an explicit CI error budget."
 requires-python = ">=3.10"
 license = "MIT"
@@ -20,4 +20,4 @@ Repository = "https://github.com/ppsudipta/release-reliability"
 Issues = "https://github.com/ppsudipta/release-reliability/issues"
 
 [tool.setuptools]
-py-modules = ["release_check", "release_lab"]
+py-modules = ["release_check", "release_lab", "release_report"]

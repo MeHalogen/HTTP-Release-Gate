@@ -1,0 +1,54 @@
+name: Release Check
+description: Check readiness and sample an application endpoint on the same runner.
+author: Sudipta Patra
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  port:
+    description: HTTP port on 127.0.0.1
+    required: true
+  baseline-port:
+    description: Optional local reference port
+    default: ''
+  max-drop-pp:
+    description: Allowed decline in percentage points when comparing builds
+    default: ''
+  ready:
+    description: Readiness path
+    default: /ready
+  work:
+    description: Read-only application path
+    default: /work
+  require-key:
+    description: Optional top-level JSON key
+    default: ''
+  samples:
+    description: Number of requests, from 1 to 100
+    default: '20'
+  min-pct:
+    description: Minimum percentage of successful requests
+    default: '95'
+outputs:
+  decision:
+    description: pass or block
+    value: ${{ steps.gate.outputs.decision }}
+  success-pct:
+    description: Measured percentage, empty when readiness failed
+    value: ${{ steps.gate.outputs.success-pct }}
+runs:
+  using: composite
+  steps:
+    - name: Run HTTP release check
+      id: gate
+      shell: bash
+      env:
+        CHECK_BASELINE: ${{ inputs.baseline-port }}
+        CHECK_DROP: ${{ inputs.max-drop-pp }}
+        CHECK_PORT: ${{ inputs.port }}
+        CHECK_READY: ${{ inputs.ready }}
+        CHECK_WORK: ${{ inputs.work }}
+        CHECK_KEY: ${{ inputs.require-key }}
+        CHECK_SAMPLES: ${{ inputs.samples }}
+        CHECK_MIN: ${{ inputs.min-pct }}
+      run: python3 -E -s "$GITHUB_ACTION_PATH/tools/action_gate.py"
