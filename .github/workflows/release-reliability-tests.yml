@@ -1,4 +1,4 @@
-name: Release Check
+name: HTTP Release Gate
 on:
   push:
   pull_request:
@@ -15,8 +15,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -v
-      - run: python release_lab.py --scenario regression
-      - run: python release_lab.py --scenario healthy
+      - run: python -m http_release_gate.lab --scenario regression
+      - run: python -m http_release_gate.lab --scenario healthy
       - name: Install and check both CI outcomes
         run: |
           python -m pip install .
@@ -36,6 +36,12 @@ jobs:
           python3 tools/ci_service.py > "$RUNNER_TEMP/server.log" 2>&1 &
           echo "FIXTURE_PID=$!" >> "$GITHUB_ENV"
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:18887/ready
+      - name: Exercise single-route mode
+        uses: ./
+        with:
+          port: '18887'
+          route: '/work?limit=5'
+          require-key: products
       - name: Exercise the action on the runner
         id: local-check
         uses: ./
@@ -82,8 +88,12 @@ jobs:
       - name: Capture measured release decision
         run: |
           mkdir -p evidence
-          python -m pip wheel --no-deps --wheel-dir evidence .
-          (cd evidence && sha256sum release-check.pyz *.whl > SHA256SUMS)
+          python -m pip install build twine pipx
+          python -m build --outdir evidence
+          python -m twine check --strict evidence/*.whl evidence/*.tar.gz
+          pipx install --pip-args=--no-index evidence/*.whl
+          "$HOME/.local/bin/http-release-gate" --demo healthy --format text
+          (cd evidence && sha256sum release-check.pyz *.whl *.tar.gz > SHA256SUMS)
       - name: Check Python 3.10 compatibility
         uses: actions/setup-python@v7
         with:
@@ -143,14 +153,14 @@ jobs:
           sudo apt-get install -y ffmpeg >/dev/null
           ffmpeg -version
       - name: Record actual loopback requests
-        run: python record_walkthrough.py
+        run: python -m tools.record_walkthrough
       - uses: actions/upload-artifact@v7
         with:
           name: verified-release-walkthrough
           path: walkthrough-output/
   publish:
     needs: [loopback-tests, kubernetes-gate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.4.0 ')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.5.0 ')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,4 +173,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.4.0 evidence/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v0.4.0 · HTTP release gate with p95 latency" --notes "Run the standalone release-check.pyz with Python 3.10+ or use the GitHub Action. Set --max-p95-ms to block slow builds even when every response is valid. Download work.html and slow.html to compare two 20-request CI runs. In the slow fixture, requests 6 and 17 delay their bodies. This version reads HTTP 200 work bodies up to 1 MiB or 64 KiB with JSON validation. Docker now requires an explicit target or scenario. Checksums cover the Python app and wheel. CI evidence at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create v0.5.0 evidence/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "HTTP Release Gate v0.5.0" \
+            --notes "Start with a port and one route. Check query parameters, verified HTTPS, an Authorization header or an opt-in JSON POST. POST defaults to one request. Existing two-route GET checks still work.
+
+          Install the wheel with pipx or download release-check.pyz for Python 3.10+. SHA256SUMS covers the standalone app, wheel and source archive. Compare work.html and slow.html for real CI timings.
+
+          Thanks to @Saadia751 for the Node.js example and @zimiDev for the chunked response tests.
+
+          [Quick start](https://github.com/ppsudipta/release-reliability/tree/v0.5.0#github-actions) · [Verification run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"

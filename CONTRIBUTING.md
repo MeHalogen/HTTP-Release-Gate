@@ -9,13 +9,19 @@ The goal is a small, predictable smoke test that runs locally with Python 3.10+ 
 
 ```sh
 python3 -m unittest discover -s tests -v
-python3 release_lab.py --scenario regression
-python3 release_lab.py --scenario healthy
-python3 release_check.py --demo healthy --format json
+python3 -m http_release_gate.lab --scenario regression
+python3 -m http_release_gate.lab --scenario healthy
+python3 -m http_release_gate --demo healthy --format json
 ```
 
-Also run `python3 release_check.py --demo regression --format json` separately. Expect exit 1 and three HTTP 503s. The Kubernetes wrapper tests use a fake kubectl on POSIX platforms. No cluster is needed.
+Also run `python3 -m http_release_gate --demo regression --format json` separately. Expect exit 1 and three HTTP 503s. The Kubernetes wrapper tests use a fake kubectl on POSIX platforms. No cluster is needed.
 
-Use synthetic data and loopback servers. Never include credentials, real customer data, internal hostnames or production logs. Keep the lab's expected-rollback exit behaviour separate from the CI gate. Document CLI changes in the README.
+Use synthetic data and loopback servers. Never include credentials, real customer data, internal hostnames or production logs. Keep the lab's expected-rollback exit behaviour separate from the CI gate. Document CLI changes in [the reference](docs/usage.md).
 
 A useful first contribution is a focused test for an uncovered HTTP edge case. Check the [issue list](https://github.com/ppsudipta/release-reliability/issues) for suggestions.
+
+## Where to make a change
+
+The runtime lives in `http_release_gate/`. Start with `cli.py` for decisions, `request.py` for input validation and `report.py` for the HTML report. The composite Action passes inputs through `tools/action_gate.py`. Examples and local HTTP fixtures live in `examples/` and `tests/`.
+
+To record the optional lab walkthrough, install Playwright, Chromium and ffmpeg and run `python3 -m tools.record_walkthrough` from the repository root.

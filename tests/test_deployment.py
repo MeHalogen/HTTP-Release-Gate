@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from release_lab import LabService, serve
+from http_release_gate.lab import LabService, serve
 
 
 @unittest.skipUnless(os.name == "posix", "fake kubectl uses a POSIX shell")

@@ -8,8 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from release_check import check, compare, prometheus
-from release_lab import LabService, serve
+from http_release_gate.cli import check, compare, prometheus
+from http_release_gate.lab import LabService, serve
 from tools.build_zipapp import build
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def sample(successes, size=20, minimum=95):
     responses = ["ok"] * (successes + 1) + ["http_503"] * (size - successes)
-    with patch("release_check.probe", side_effect=responses):
+    with patch("http_release_gate.cli.probe", side_effect=responses):
         return check(1, "/ready", "/work", size, minimum, None)
 
 
@@ -46,7 +46,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(compare(sample(19), sample(20), 0)["decision"], "pass")
 
     def test_unready_candidate_no_success_measurement(self):
-        with patch("release_check.probe", return_value="http_503"):
+        with patch("http_release_gate.cli.probe", return_value="http_503"):
             failed = check(1, "/ready", "/work", 20, 95, None)
         report = compare(sample(20), failed, 0)
         self.assertEqual(report["decision"], "block")

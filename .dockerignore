@@ -1,5 +1,4 @@
 *
-!release_lab.py
-!release_check.py
+!http_release_gate/
+!http_release_gate/*.py
 !LICENSE
-!release_report.py

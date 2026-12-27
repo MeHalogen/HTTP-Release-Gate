@@ -1,0 +1,31 @@
+name: Check a sample API
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Serve a sample JSON response on this runner
+        run: |
+          mkdir "$RUNNER_TEMP/api"
+          printf '%s\n' '{"products":[]}' > "$RUNNER_TEMP/api/products.json"
+          python3 -m http.server 8001 --bind 127.0.0.1 --directory "$RUNNER_TEMP/api" > "$RUNNER_TEMP/server.log" 2>&1 &
+          echo "API_PID=$!" >> "$GITHUB_ENV"
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8001/products.json
+      - name: Check the products route
+        uses: ppsudipta/release-reliability@v0.5.0
+        with:
+          port: '8001'
+          route: '/products.json?limit=5'
+          require-key: products
+          max-p95-ms: '250'
+      - name: Stop the sample API
+        if: always() && env.API_PID != ''
+        run: kill "$API_PID"

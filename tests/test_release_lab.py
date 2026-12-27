@@ -1,7 +1,7 @@
 import unittest
 from fractions import Fraction
 
-from release_lab import LabService, evaluate, request_status, run, serve
+from http_release_gate.lab import LabService, evaluate, request_status, run, serve
 
 
 class ReleaseGateTests(unittest.TestCase):

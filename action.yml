@@ -1,5 +1,5 @@
 name: HTTP Release Gate by Sudipta
-description: Block a release when a local HTTP API fails readiness, JSON, error rate or p95 latency checks.
+description: Check a local HTTP or HTTPS API against JSON, error rate and p95 latency limits before deployment.
 author: Sudipta Patra
 branding:
   icon: check-circle
@@ -14,18 +14,33 @@ inputs:
   max-drop-pp:
     description: Allowed decline in percentage points when comparing builds
     default: ''
+  route:
+    description: Single path with optional query. Skip the separate readiness probe.
+    default: ''
   ready:
-    description: Readiness path
-    default: /ready
+    description: Readiness GET path, defaults to /ready in two-route mode
+    default: ''
   work:
-    description: Read-only application path
-    default: /work
+    description: Application path, defaults to /work in two-route mode
+    default: ''
+  https:
+    description: Use verified HTTPS on 127.0.0.1
+    default: 'false'
+  ca-file:
+    description: Optional PEM CA bundle for HTTPS
+    default: ''
+  auth:
+    description: Require HTTP_RELEASE_GATE_AUTHORIZATION in the step environment
+    default: 'false'
+  method:
+    description: GET or POST. POST requires HTTP_RELEASE_GATE_JSON in the step environment.
+    default: GET
   require-key:
     description: Optional top-level JSON key
     default: ''
   samples:
-    description: Number of requests, from 1 to 100
-    default: '20'
+    description: Number of requests from 1 to 100, defaults to 20 for GET and 1 for POST
+    default: ''
   min-pct:
     description: Minimum percentage of successful requests
     default: '95'
@@ -55,6 +70,11 @@ runs:
         CHECK_BASELINE: ${{ inputs.baseline-port }}
         CHECK_DROP: ${{ inputs.max-drop-pp }}
         CHECK_PORT: ${{ inputs.port }}
+        CHECK_ROUTE: ${{ inputs.route }}
+        CHECK_HTTPS: ${{ inputs.https }}
+        CHECK_CA: ${{ inputs.ca-file }}
+        CHECK_AUTH: ${{ inputs.auth }}
+        CHECK_METHOD: ${{ inputs.method }}
         CHECK_READY: ${{ inputs.ready }}
         CHECK_WORK: ${{ inputs.work }}
         CHECK_KEY: ${{ inputs.require-key }}

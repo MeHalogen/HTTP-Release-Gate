@@ -1,5 +1,5 @@
 {
-  "title": "Release Check · Local build verification",
+  "title": "HTTP Release Gate · Local build verification",
   "uid": "release-check-ci",
   "schemaVersion": 39,
   "tags": [

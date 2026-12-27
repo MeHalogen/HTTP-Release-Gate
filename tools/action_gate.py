@@ -9,15 +9,26 @@ import sys
 def main():
     cli = Path(__file__).resolve().parents[1] / "release_check.py"
     command = [sys.executable, "-E", "-s", str(cli), "--format=json"]
-    for arg, key in (("port", "PORT"), ("work", "WORK"), ("ready", "READY"),
-                     ("samples", "SAMPLES"), ("min-pct", "MIN")):
-        command.append(f"--{arg}={os.environ['CHECK_' + key]}")
-    for option, name in (("baseline-port", "CHECK_BASELINE"), ("max-drop-pp", "CHECK_DROP"),
-                         ("max-p95-ms", "CHECK_P95")):
-        if os.environ.get(name):
-            command.append(f"--{option}={os.environ[name]}")
-    if os.environ.get("CHECK_KEY"):
-        command.append("--require-key=" + os.environ["CHECK_KEY"])
+    for option, name in (("port", "PORT"), ("route", "ROUTE"), ("work", "WORK"),
+                         ("ready", "READY"), ("samples", "SAMPLES"), ("min-pct", "MIN"),
+                         ("baseline-port", "BASELINE"), ("max-drop-pp", "DROP"),
+                         ("max-p95-ms", "P95"), ("require-key", "KEY"), ("ca-file", "CA")):
+        value = os.environ.get("CHECK_" + name)
+        if value:
+            command.append(f"--{option}={value}")
+    for name, option in (("CHECK_HTTPS", "--https"), ("CHECK_AUTH", "--auth-env=HTTP_RELEASE_GATE_AUTHORIZATION")):
+        flag = os.environ.get(name, "false").lower()
+        if flag not in ("true", "false"):
+            print(f"{name} must be true or false", file=sys.stderr)
+            return 2
+        if flag == "true":
+            command.append(option)
+    method = os.environ.get("CHECK_METHOD", "GET")
+    if method not in ("GET", "POST"):
+        print("method must be GET or POST", file=sys.stderr)
+        return 2
+    if method == "POST":
+        command.extend(["--method=POST", "--json-env=HTTP_RELEASE_GATE_JSON"])
     result = subprocess.run(command, stdout=subprocess.PIPE, text=True)
     if result.returncode not in (0, 1) or not result.stdout:
         return 2
@@ -35,7 +46,7 @@ def main():
         print(f"p95-ms={p95 if p95 is not None else ''}", file=output)
         print(f"error-pct={error_pct if error_pct is not None else ''}", file=output)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-        print(f"### Release Check · {decision.upper()}\n", file=summary)
+        print(f"### HTTP Release Gate · {decision.upper()}\n", file=summary)
         print(report["explanation"] + "\n", file=summary)
         measured = "Skipped" if p95 is None else f"{p95:.2f} ms"
         limit = f"{report['max_p95_ms']} ms" if report["max_p95_ms"] else "Off"

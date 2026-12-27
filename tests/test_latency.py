@@ -11,8 +11,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from release_check import check, compare, prometheus, render
-from release_report import explain, html_report
+from http_release_gate.cli import check, compare, prometheus, render
+from http_release_gate.report import explain, html_report
 
 ROOT = Path(__file__).resolve().parents[1]
 MS = 1_000_000
@@ -22,8 +22,8 @@ def measure(durations, limit=100, errors=0):
     outcomes = ["ok"] * (1 + len(durations) - errors) + ["transport_error"] * errors
     clock = [instant for n, duration in enumerate(durations)
              for instant in (n * 1000 * MS, n * 1000 * MS + duration)]
-    with patch("release_check.probe", side_effect=outcomes), \
-            patch("release_check.time.perf_counter_ns", side_effect=clock):
+    with patch("http_release_gate.cli.probe", side_effect=outcomes), \
+            patch("http_release_gate.cli.time.perf_counter_ns", side_effect=clock):
         return check(8001, "/ready", "/work", len(durations), 95, None, limit)
 
 
@@ -67,7 +67,7 @@ class LatencyTests(unittest.TestCase):
         self.assertEqual(compare(fast, slow, 100)["decision"], "block")
 
     def test_failed_readiness_has_no_timings(self):
-        with patch("release_check.probe", return_value="http_503") as probe:
+        with patch("http_release_gate.cli.probe", return_value="http_503") as probe:
             report = check(1, "/ready", "/work", 20, 95, None, 100)
         probe.assert_called_once()
         self.assertEqual(report["decision"], "block")

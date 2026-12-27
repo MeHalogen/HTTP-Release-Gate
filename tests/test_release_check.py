@@ -7,10 +7,12 @@ import sys
 import threading
 import unittest
 
-from release_check import check, probe
+from http_release_gate.cli import check, probe
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self):
         self.server.count += 1
         if self.path in ("/chunked", "/incomplete_chunked"):

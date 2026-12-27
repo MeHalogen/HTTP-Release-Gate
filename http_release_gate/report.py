@@ -24,7 +24,7 @@ def explain(report):
     baseline = report.get("baseline")
     if baseline and baseline["decision"] != "pass":
         return "Baseline failed its own check. " + explain(baseline)
-    if report["ready"] != "ok":
+    if report["ready"] not in ("ok", "skipped"):
         return f"Readiness failed ({report['ready']}). Work requests were skipped for this build."
     if report["decision"] == "pass":
         return "The candidate met all configured limits."
@@ -66,7 +66,7 @@ def html_report(report):
     cards += card("Candidate", report)
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Release Check · {decision}</title>
+<title>HTTP Release Gate · {decision}</title>
 <style>
 *{{box-sizing:border-box}}body{{background:#0c1621;color:#f0f5fa;margin:0;font:16px/1.55 system-ui,sans-serif}}
 main{{max-width:860px;margin:4vw auto;padding:20px}}header,footer{{color:#a4b9ce;font:14px/1.6 monospace}}
@@ -79,7 +79,7 @@ li{{background:#174a46;color:#99f3de;font:600 14px/2.6 monospace;text-align:cent
 .slow{{box-shadow:inset 0 -4px #ffce70;background:#524328;color:#ffe2aa}}
 .bad{{background:#75332e;color:#ffe1d7;text-decoration:underline}}.errors{{color:#ffb49d;font:15px/1.6 monospace}}
 .errors:not(:empty){{margin-top:12px}}@media(max-width:550px){{ol{{grid-template-columns:repeat(5,1fr)}}}}
-</style><main><header>Release Check &nbsp; / &nbsp; {label}</header>
+</style><main><header>HTTP Release Gate &nbsp; / &nbsp; {label}</header>
 <h1>{decision}</h1><p>{escape(explain(report))}</p>{cards}
 <footer>Minimum success {report['minimum_pct']}% · Each tile is one sequential request.
 Underlined numbers mark failures. Gold bars mark individual requests over the p95 limit.
