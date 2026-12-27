@@ -1,5 +1,6 @@
-name: HTTP Release Gate
+name: HTTP Release Gate by Sudipta
 description: Block a release when a local HTTP API fails readiness, JSON, error rate or p95 latency checks.
+author: Sudipta Patra
 branding:
   icon: check-circle
   color: green

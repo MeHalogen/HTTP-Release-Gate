@@ -20,7 +20,7 @@ At least 49 of 50 requests must succeed. The 48th fastest work request must fini
 
 ## GitHub Actions
 
-**HTTP Release Gate** is the GitHub Action for Release Check. Start the candidate on the same Linux runner with Python 3.10+ and Bash. Add the step below before deployment. It uses the reviewed commit for [v0.4.0](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) and needs no secrets or external services.
+**HTTP Release Gate by Sudipta** is the GitHub Action for Release Check. Start the candidate on the same Linux runner with Python 3.10+ and Bash. Add the step below before deployment. It uses the reviewed commit for [v0.4.0](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) and needs no secrets or external services.
 
 ```yaml
 - name: Verify products before promotion
