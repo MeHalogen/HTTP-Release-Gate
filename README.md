@@ -1,10 +1,10 @@
 # Release Check
 
-[![CI](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml/badge.svg?branch=main)](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml) · Python 3.10+ · [MIT](LICENSE) · [GitHub Action](#github-actions) · [GitLab, Jenkins and Kubernetes](examples/README.md)
+[![CI](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml/badge.svg?branch=main)](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml) · Python 3.10+ · [MIT](LICENSE) · [GitHub Marketplace](https://github.com/marketplace/actions/http-release-gate-by-sudipta) · [Action setup](#github-actions) · [GitLab, Jenkins and Kubernetes](examples/README.md)
 
 **Block a slow or broken HTTP build before promotion.** Release Check sends real requests to an application running on your CI runner. It verifies the response, counts errors and measures p95 latency. A failing check exits with code 1 so the pipeline can stop before deployment.
 
-[**Download release-check.pyz**](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/release-check.pyz) · [Wheel and checksums](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) · [Example blocked report](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/slow.html)
+[**Download release-check.pyz (CLI v0.4.0)**](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/release-check.pyz) · [Wheel and checksums](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) · [Example blocked report](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/slow.html)
 
 ## Check your API
 
@@ -20,11 +20,11 @@ At least 49 of 50 requests must succeed. The 48th fastest work request must fini
 
 ## GitHub Actions
 
-**HTTP Release Gate by Sudipta** is the GitHub Action for Release Check. Start the candidate on the same Linux runner with Python 3.10+ and Bash. Add the step below before deployment. It uses the reviewed commit for [v0.4.0](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) and needs no secrets or external services.
+**HTTP Release Gate by Sudipta** is the GitHub Action for Release Check. Start the candidate on the same Linux runner with Python 3.10+ and Bash. Add the step below before deployment. This example pins the [v0.4.1 Action](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.1) to its tested commit. The check needs no secrets or external services.
 
 ```yaml
 - name: Verify products before promotion
-  uses: ppsudipta/release-reliability@6ec0d468b9c565e36e6a281b00a10885ddc14dbc # v0.4.0
+  uses: ppsudipta/release-reliability@35d01baca86c4e203d42fb1cd2f062a513b42315 # v0.4.1
   timeout-minutes: 3
   with:
     port: '8001'
