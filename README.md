@@ -21,19 +21,23 @@ By default, at least 19 of 20 requests must return HTTP 200 with a complete, bou
 
 ## Try it locally
 
-Download [release-check.pyz](https://github.com/ppsudipta/release-reliability/releases/download/v0.5.0/release-check.pyz) and use Python 3.10+ with no extra packages. The first command passes. The second one blocks an HTTP 200 login page and saves an offline report.
+Install [HTTP Release Gate from PyPI](https://pypi.org/project/http-release-gate/) with [pipx](https://pipx.pypa.io/) and Python 3.10 or newer. These two checks start their own local service.
 
 ```sh
-python3 release-check.pyz --demo healthy --format text
-python3 release-check.pyz --demo login --format text --html login.html
+pipx install http-release-gate
+http-release-gate --demo healthy --format text
+http-release-gate --demo login --format text --html login.html
 ```
 
-To install the CLI, use the [verified release wheel](https://github.com/ppsudipta/release-reliability/releases/tag/v0.5.0). Point it at a service listening on 127.0.0.1.
+The first check passes. The second returns exit code 1 because an HTML login page came back instead of JSON. Open `login.html` to inspect the failed requests. Use a fresh filename each time.
+
+To check your own service on 127.0.0.1, change the port, route and expected JSON key.
 
 ```sh
-pipx install https://github.com/ppsudipta/release-reliability/releases/download/v0.5.0/http_release_gate-0.5.0-py3-none-any.whl
 http-release-gate --port 8001 --route '/products?limit=5' --require-key products
 ```
+
+For a standalone download, get [release-check.pyz](https://github.com/ppsudipta/release-reliability/releases/download/v0.5.0/release-check.pyz) and run `python3 release-check.pyz --demo healthy`. The [GitHub release](https://github.com/ppsudipta/release-reliability/releases/tag/v0.5.0) includes the wheel and checksums.
 
 ## Choose your next check
 
