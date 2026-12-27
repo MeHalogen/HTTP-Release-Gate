@@ -6,14 +6,15 @@ on:
         description: Existing GitHub release version without the v prefix
         required: true
         type: string
-        default: '0.5.0'
+        default: '0.5.1'
 permissions: {}
 concurrency:
   group: publish-pypi
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == 'ppsudipta/release-reliability' && github.ref == 'refs/heads/main'
+    # Match this repository and owner even when the display name changes.
+    if: github.repository_id == '1503407516' && github.repository_owner_id == '38002776' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

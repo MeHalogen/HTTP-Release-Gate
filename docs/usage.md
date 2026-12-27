@@ -1,6 +1,6 @@
 # HTTP Release Gate reference
 
-Use the installed `http-release-gate` command, `python3 release-check.pyz` or `python3 -m http_release_gate` from the repository root. Existing `release-check` commands and the source launcher `python3 release_check.py` still work. Check [SHA256SUMS](https://github.com/ppsudipta/release-reliability/releases/download/v0.5.0/SHA256SUMS) alongside the downloads.
+Use the installed `http-release-gate` command, `python3 release-check.pyz` or `python3 -m http_release_gate` from the repository root. Existing `release-check` commands and the source launcher `python3 release_check.py` still work. Check [SHA256SUMS](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.5.1/SHA256SUMS) alongside the downloads.
 
 ## Requests
 
@@ -26,7 +26,7 @@ Use an ASCII path beginning with a single slash. URL-encode spaces and non-ASCII
 Set a CI secret to the complete Authorization header value, including its scheme. For the CLI, supply the variable name using `--auth-env API_AUTH`. For GitHub Actions, use `auth: 'true'`. A missing or empty variable stops the check before any request. Use only trusted code and an isolated test service with a limited test credential. Never send secrets to a contributor's unreviewed build.
 
 ```yaml
-- uses: ppsudipta/release-reliability@v0.5.0
+- uses: ppsudipta/HTTP-Release-Gate@v0.5.1
   env:
     HTTP_RELEASE_GATE_AUTHORIZATION: ${{ secrets.TEST_API_AUTH }}
   with:

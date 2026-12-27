@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "http-release-gate"
-version = "0.5.0"
+version = "0.5.1"
 description = "Check a local HTTP endpoint against an explicit CI error and latency budget."
 requires-python = ">=3.10"
 license = "MIT"
@@ -17,8 +17,8 @@ http-release-gate = "http_release_gate.cli:main"
 release-check = "http_release_gate.cli:main"
 
 [project.urls]
-Repository = "https://github.com/ppsudipta/release-reliability"
-Issues = "https://github.com/ppsudipta/release-reliability/issues"
+Repository = "https://github.com/ppsudipta/HTTP-Release-Gate"
+Issues = "https://github.com/ppsudipta/HTTP-Release-Gate/issues"
 
 [tool.setuptools]
 packages = ["http_release_gate"]

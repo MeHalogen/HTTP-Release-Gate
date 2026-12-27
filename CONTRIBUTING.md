@@ -18,7 +18,7 @@ Also run `python3 -m http_release_gate --demo regression --format json` separate
 
 Use synthetic data and loopback servers. Never include credentials, real customer data, internal hostnames or production logs. Keep the lab's expected-rollback exit behaviour separate from the CI gate. Document CLI changes in [the reference](docs/usage.md).
 
-A useful first contribution is a focused test for an uncovered HTTP edge case. Check the [issue list](https://github.com/ppsudipta/release-reliability/issues) for suggestions.
+A useful first contribution is a focused test for an uncovered HTTP edge case. Check the [issue list](https://github.com/ppsudipta/HTTP-Release-Gate/issues) for suggestions.
 
 ## Where to make a change
 
