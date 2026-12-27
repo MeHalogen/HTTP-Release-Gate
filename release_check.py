@@ -6,10 +6,11 @@ import json
 import sys
 import time
 
-from release_report import explain, html_report, percent
+from release_report import explain, html_report, latency, percent
 from release_lab import LabService, serve
 
 MAX_BODY = 65536
+MAX_WORK_BODY = 1024 * 1024
 
 
 def path(value):
@@ -20,19 +21,21 @@ def path(value):
     return value
 
 
-def probe(port, endpoint, required_key=None):
+def probe(port, endpoint, required_key=None, *, read_body=False):
     connection = HTTPConnection("127.0.0.1", port, timeout=2)
     try:
         connection.request("GET", endpoint, headers={"Connection": "close"})
         response = connection.getresponse()
         if response.status != 200:
             return f"http_{response.status}"
-        if required_key is not None:
-            body = response.read(MAX_BODY + 1)
-            if len(body) > MAX_BODY:
+        if required_key is not None or read_body:
+            limit = MAX_BODY if required_key is not None else MAX_WORK_BODY
+            body = response.read(limit + 1)
+            if len(body) > limit:
                 return "body_too_large"
             if response.length:
                 return "truncated_body"
+        if required_key is not None:
             try:
                 data = json.loads(body)
             except (ValueError, RecursionError):
@@ -46,20 +49,30 @@ def probe(port, endpoint, required_key=None):
         connection.close()
 
 
-def check(port, ready, work, samples, min_pct, key):
+def check(port, ready, work, samples, min_pct, key, max_p95_ms=None):
     readiness = probe(port, ready)
     results = Counter()
     failures = []
+    durations = []
     if readiness == "ok":
         for index in range(1, samples + 1):
-            result = probe(port, work, key)
+            started = time.perf_counter_ns()
+            result = probe(port, work, key, read_body=True)
+            durations.append(time.perf_counter_ns() - started)
             results[result] += 1
             if result != "ok":
                 failures.append({"request": index, "outcome": result})
     total = sum(results.values())
-    passed = total > 0 and 100 * results["ok"] >= min_pct * total
+    # Nearest rank, using every work attempt including failures. Exclude readiness.
+    p95_ns = sorted(durations)[(95 * total - 1) // 100] if total else None
+    slow = max_p95_ms is not None and total > 0 and p95_ns > max_p95_ms * 1_000_000
+    passed = total > 0 and 100 * results["ok"] >= min_pct * total and not slow
     return {"decision": "pass" if passed else "block", "ready": readiness,
             "samples": total, "minimum_pct": min_pct,
+            "error_pct": round(100 * (total - results["ok"]) / total, 2) if total else None,
+            "p95_ms": p95_ns / 1_000_000 if total else None, "max_p95_ms": max_p95_ms,
+            "latency_exceeded": slow,
+            "durations_ms": [ns / 1_000_000 for ns in durations],
             "success_pct": round(100 * results["ok"] / total, 2) if total else None,
             "outcomes": dict(results), "failures": failures}
 
@@ -84,9 +97,13 @@ def render(report):
     outcomes = ", ".join(f"{n} {name}" for name, n in sorted(report["outcomes"].items()))
     pct = report["success_pct"]
     result = "skipped" if pct is None else f"{pct:g}% ({outcomes})"
-    prefix = f"Baseline    {percent(report['baseline'])}\n" if "baseline" in report else ""
+    prefix = (f"Baseline    {percent(report['baseline'])} · p95 {latency(report['baseline'])}\n"
+              if "baseline" in report else "")
+    errors = "skipped" if pct is None else f"{report['error_pct']:g}%"
     return prefix + (f"Readiness   {report['ready']}\n"
             f"Requests    {result}\n"
+            f"Error rate  {errors}\n"
+            f"p95         {latency(report)}\n"
             f"Minimum     {report['minimum_pct']}%\n"
             f"Decision    {report['decision'].upper()}\n"
             f"Reason      {explain(report)}")
@@ -103,8 +120,12 @@ def prometheus(report):
         ("success_ratio", "Fraction of work requests that passed.",
          report["outcomes"].get("ok", 0) / report["samples"] if report["samples"] else "NaN"),
         ("minimum_ratio", "Minimum required success fraction.", report["minimum_pct"] / 100),
+        ("p95_seconds", "Nearest-rank p95 of work probe durations in seconds.",
+         report["p95_ms"] / 1000 if report["samples"] else "NaN"),
         ("timestamp_seconds", "Unix time when the latest check finished.", int(time.time())),
     ]
+    if report["max_p95_ms"] is not None:
+        gauges.append(("max_p95_seconds", "Maximum allowed p95 in seconds.", report["max_p95_ms"] / 1000))
     if "baseline" in report:
         ref = report["baseline"]
         ratio = ref["outcomes"].get("ok", 0) / ref["samples"] if ref["samples"] else "NaN"
@@ -130,6 +151,7 @@ def main(argv=None):
     parser.add_argument("--work", type=path, default="/work")
     parser.add_argument("--samples", type=int, default=20)
     parser.add_argument("--min-pct", type=int, default=95)
+    parser.add_argument("--max-p95-ms", type=int, help="block if p95 work duration exceeds this many milliseconds")
     parser.add_argument("--require-key", help="require a top-level JSON key on work responses")
     parser.add_argument("--format", choices=["json", "text", "prometheus"])
     args = parser.parse_args(argv)
@@ -137,6 +159,8 @@ def main(argv=None):
         parser.error("port must be between 1 and 65535")
     if not 1 <= args.samples <= 100 or not 1 <= args.min_pct <= 100:
         parser.error("samples and min-pct must each be between 1 and 100")
+    if args.max_p95_ms is not None and args.max_p95_ms <= 0:
+        parser.error("max-p95-ms must be a positive integer")
     if args.ready == args.work or args.require_key == "":
         parser.error("choose different paths and a nonempty key if used")
     if args.interactive:
@@ -155,7 +179,7 @@ def main(argv=None):
         args.require_key = "products"
 
     def measure(port):
-        return check(port, args.ready, args.work, args.samples, args.min_pct, args.require_key)
+        return check(port, args.ready, args.work, args.samples, args.min_pct, args.require_key, args.max_p95_ms)
 
     def simulate(scenario):
         service = LabService()
@@ -172,6 +196,7 @@ def main(argv=None):
         report = measure(args.port)
     if baseline is not None:
         report = compare(baseline, report, args.max_drop_pp or 0)
+    report["explanation"] = explain(report)
     if args.html:
         try:
             with open(args.html, "x", encoding="utf-8") as file:

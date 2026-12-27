@@ -1,5 +1,5 @@
 name: Release Check
-description: Check readiness and sample an application endpoint on the same runner.
+description: Gate an HTTP build on response validity, error rate and p95 latency on the same runner.
 author: Sudipta Patra
 branding:
   icon: check-circle
@@ -29,7 +29,16 @@ inputs:
   min-pct:
     description: Minimum percentage of successful requests
     default: '95'
+  max-p95-ms:
+    description: Optional p95 work request budget in whole milliseconds
+    default: ''
 outputs:
+  p95-ms:
+    description: Work request p95 in milliseconds, empty if skipped
+    value: ${{ steps.gate.outputs.p95-ms }}
+  error-pct:
+    description: Percentage of unsuccessful work requests, empty if skipped
+    value: ${{ steps.gate.outputs.error-pct }}
   decision:
     description: pass or block
     value: ${{ steps.gate.outputs.decision }}
@@ -51,4 +60,5 @@ runs:
         CHECK_KEY: ${{ inputs.require-key }}
         CHECK_SAMPLES: ${{ inputs.samples }}
         CHECK_MIN: ${{ inputs.min-pct }}
+        CHECK_P95: ${{ inputs.max-p95-ms }}
       run: python3 -E -s "$GITHUB_ACTION_PATH/tools/action_gate.py"

@@ -2,10 +2,10 @@
 
 This integration exports one Prometheus text snapshot per run. Use it on a persistent runner with [node_exporter's textfile collector](https://github.com/prometheus/node_exporter#textfile-collector) enabled and scraped by Prometheus. An ephemeral GitHub runner will disappear after the job. Use the built-in job summary there.
 
-First inspect the seven gauges from a healthy demo.
+Inspect a snapshot. The p95 work duration is exported in seconds as `release_check_p95_seconds`. Setting a budget adds `release_check_max_p95_seconds`.
 
 ```sh
-python3 release_check.py --demo healthy --format prometheus
+python3 release_check.py --demo healthy --max-p95-ms 350 --format prometheus
 ```
 
 For a real build set `TEXTFILE_DIR` to your configured collector directory. Run this from the repository root. The shell publishes a complete snapshot even on a blocked build. It preserves the gate's exit status. Use a dedicated collector target for each service.
@@ -17,7 +17,7 @@ tmp=$(mktemp "$TEXTFILE_DIR/release_check.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 status=0
 python3 release_check.py --baseline-port 8000 --port 8001 \
-  --ready /health --work /api/products --require-key products \
+  --ready /health --work /api/products --require-key products --max-p95-ms 350 \
   --format prometheus > "$tmp" || status=$?
 if [ "$status" -le 1 ] && grep -q '^release_check_timestamp_seconds ' "$tmp"; then
   chmod 644 "$tmp"

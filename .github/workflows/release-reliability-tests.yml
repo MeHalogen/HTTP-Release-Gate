@@ -1,4 +1,4 @@
-name: Release reliability lab tests
+name: Release Check
 on:
   push:
   pull_request:
@@ -28,12 +28,12 @@ jobs:
         run: |
           docker build -t release-check:ci .
           docker run --rm --network none release-check:ci --demo healthy
+          status=0
+          docker run --rm --network none release-check:ci || status=$?
+          test "$status" = 2
       - name: Start isolated HTTP fixture for the composite action
         run: |
-          mkdir -p "$RUNNER_TEMP/fixture"
-          printf 'ok' > "$RUNNER_TEMP/fixture/ready"
-          printf '{"products":[]}' > "$RUNNER_TEMP/fixture/work"
-          python3 -m http.server 18887 --bind 127.0.0.1 --directory "$RUNNER_TEMP/fixture" > "$RUNNER_TEMP/server.log" 2>&1 &
+          python3 tools/ci_service.py > "$RUNNER_TEMP/server.log" 2>&1 &
           echo "FIXTURE_PID=$!" >> "$GITHUB_ENV"
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:18887/ready
       - name: Exercise the action on the runner
@@ -42,22 +42,53 @@ jobs:
         with:
           port: '18887'
           require-key: products
+          max-p95-ms: '250'
       - name: Verify action outputs
         env:
           DECISION: ${{ steps.local-check.outputs.decision }}
           RATE: ${{ steps.local-check.outputs.success-pct }}
+          LATENCY: ${{ steps.local-check.outputs.p95-ms }}
+          ERRORS: ${{ steps.local-check.outputs.error-pct }}
         run: |
           test "$DECISION" = pass
           test "$RATE" = 100.0
-          kill "$FIXTURE_PID"
+          test "$ERRORS" = 0.0
+          test -n "$LATENCY"
+      - name: Block a slow HTTP 200 response with the action
+        id: slow-check
+        continue-on-error: true
+        uses: ./
+        with:
+          port: '18887'
+          work: /slow
+          require-key: products
+          max-p95-ms: '250'
+      - name: Verify the action rejected a slow but correct response
+        env:
+          OUTCOME: ${{ steps.slow-check.outcome }}
+          DECISION: ${{ steps.slow-check.outputs.decision }}
+          RATE: ${{ steps.slow-check.outputs.success-pct }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$DECISION" = block
+          test "$RATE" = 100.0
       - name: Verify portable app, Prometheus metrics and sample HTML
         run: bash tools/verify_release.sh
+      - name: Check the same endpoints with the standalone download
+        run: |
+          trap 'kill "$FIXTURE_PID"' EXIT
+          bash tools/verify_latency.sh
+          bash tools/preview.sh
       - name: Capture measured release decision
         run: |
           mkdir -p evidence
           python -m pip wheel --no-deps --wheel-dir evidence .
           (cd evidence && sha256sum release-check.pyz *.whl > SHA256SUMS)
-          python release_lab.py --scenario regression > evidence/result.json
+      - name: Check Python 3.10 compatibility
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+      - run: python -m unittest discover -s tests -v
       - uses: actions/upload-artifact@v7
         with:
           name: evidence
@@ -87,7 +118,7 @@ jobs:
           path: walkthrough-output/
   publish:
     needs: loopback-tests
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.3.0 ')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.4.0 ')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,4 +131,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.3.0 evidence/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v0.3.0 · Release Check" --notes "Download release-check.pyz and run python3 release-check.pyz --interactive with Python 3.10+. Compare two builds, inspect an HTML report, use the GitHub Action or export Prometheus metrics. Open comparison.html locally to inspect a sample. Validation: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create v0.4.0 evidence/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "v0.4.0 · HTTP release gate with p95 latency" --notes "Run the standalone release-check.pyz with Python 3.10+ or use the GitHub Action. Set --max-p95-ms to block slow builds even when every response is valid. Download work.html and slow.html to compare two 20-request CI runs. In the slow fixture, requests 6 and 17 delay their bodies. This version reads HTTP 200 work bodies up to 1 MiB or 64 KiB with JSON validation. Docker now requires an explicit target or scenario. Checksums cover the Python app and wheel. CI evidence at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

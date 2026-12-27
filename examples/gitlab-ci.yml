@@ -1,7 +1,15 @@
 release-check:
   image: python:3.12-slim
   stage: test
-  timeout: 2m
+  timeout: 3m
+  # Install dependencies and start the application in before_script on this runner.
+  # Wait for the server to finish starting before invoking the gate.
   script:
-    - python -m unittest discover -s tests -v
-    - python release_check.py --demo healthy --format json
+    - |
+      set -eu
+      python3 release-check.pyz --port 8001 --ready /health --work /api/products \
+        --require-key products --samples 50 --min-pct 98 --max-p95-ms 350 \
+        --html "gate-$CI_JOB_ID.html" --format json > "gate-$CI_JOB_ID.json"
+  artifacts:
+    when: always
+    paths: ['gate-*.html', 'gate-*.json']

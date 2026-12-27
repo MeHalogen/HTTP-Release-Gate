@@ -1,35 +1,67 @@
 # Release Check
 
-[![CI](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml/badge.svg?branch=main)](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml) · Python 3.10+ · [MIT](LICENSE) · [GitHub Action](#github-actions) · [Grafana](monitoring/README.md)
+[![CI](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml/badge.svg?branch=main)](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml) · Python 3.10+ · [MIT](LICENSE) · [GitHub Action](#github-actions) · [GitLab, Jenkins and Kubernetes](examples/README.md)
 
-**A release can pass the 95% threshold and still be worse than the previous build.** Compare two local HTTP services, catch unexpected responses and save a report that shows every failed request. No test script, cloud account or runtime packages required.
+**Block a slow or broken HTTP build before promotion.** Release Check sends real requests to an application running on your CI runner. It verifies the response, counts errors and measures p95 latency. A failing check exits with code 1 so the pipeline can stop before deployment.
 
-[**Download release-check.pyz**](https://github.com/ppsudipta/release-reliability/releases/download/v0.3.0/release-check.pyz) · [All downloads and checksums](https://github.com/ppsudipta/release-reliability/releases/tag/v0.3.0) · [Sample HTML report](https://github.com/ppsudipta/release-reliability/releases/download/v0.3.0/comparison.html)
+[**Download release-check.pyz**](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/release-check.pyz) · [Wheel and checksums](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) · [Example blocked report](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/slow.html)
 
-## Try it in a minute
+## Check your API
 
-Download the single Python file above. From the folder where you saved it, run the following command. On Windows, use `py` in place of `python3`.
-
-```sh
-python3 release-check.pyz --interactive
-```
-
-Choose **4** to compare two builds. Or skip the menu and generate an offline report directly.
+Start the candidate on the same runner. Choose two read-only GET routes. In this example, a ready service returns 200 on `/health` and the products response must contain a top-level `products` key. Download the Python app above and run it with Python 3.10 or newer. No extra packages are required.
 
 ```sh
-python3 release-check.pyz --demo drift --html comparison.html
+python3 release-check.pyz --port 8001 --ready /health --work /api/products \
+  --require-key products --samples 50 --min-pct 98 --max-p95-ms 350 \
+  --html build-42.html --format text
 ```
 
-The example exits with code **1** on purpose. Open `comparison.html` in a browser. Request 9 failed even though both readiness endpoints returned 200. The report file must be new so an earlier result is never overwritten.
+At least 49 of 50 requests must succeed. The 48th fastest work request must finish within 350 ms. These are example limits. Measure a known-good build under comparable conditions before choosing yours. Use a new report filename for every run.
 
-| Local demo | Successful requests | Default decision |
+## GitHub Actions
+
+Add this step after starting your candidate on a Linux runner with Python 3.10+ and Bash. Put deployment in a subsequent step or job that depends on a successful check. For a controlled rollout, pin the action to a reviewed full commit SHA.
+
+```yaml
+- name: Verify products before promotion
+  uses: ppsudipta/release-reliability@v0.4.0
+  timeout-minutes: 3
+  with:
+    port: '8001'
+    ready: /health
+    work: /api/products
+    require-key: products
+    samples: '50'
+    min-pct: '98'
+    max-p95-ms: '350'
+```
+
+A blocked candidate fails the step. The job summary explains why. Outputs are `decision`, `success-pct`, `error-pct` and `p95-ms`. Metrics are empty when readiness fails. To compare a second build, add `baseline-port: '8000'` and `max-drop-pp: '0'`.
+
+## What a failure looks like
+
+Both runs below return 20 valid HTTP 200 responses. In the second run, the [CI fixture](tools/ci_service.py) delays the bodies of requests 6 and 17 by 400 ms. The 19th fastest response misses the 250 ms budget, so the build is blocked with **zero response errors**.
+
+![CI reports for the fast and delayed endpoints with the same 250 ms limit](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/latency.gif)
+
+[Fast run JSON](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/work.json) · [Slow run JSON](https://github.com/ppsudipta/release-reliability/releases/download/v0.4.0/slow.json) · [Verification script](tools/verify_latency.sh)
+
+To try a failure without running a service, run `python3 release-check.pyz --demo drift --html comparison.html`. It intentionally exits 1. Open the saved report to see how request 9 changed the decision.
+
+## How the gate works
+
+1. Readiness must return HTTP 200. A failed readiness check skips the work requests for that build.
+2. Send 1–100 sequential GET requests on 127.0.0.1. HTTP errors, redirects, connection failures, oversized bodies and truncated responses count as errors. With `--require-key`, an HTML login page or a JSON object missing the requested key also counts as an error.
+3. Compare the exact success count against `--min-pct`. The default is 95% over 20 requests. A 95% result passes that threshold.
+4. Measure every work attempt, including failures, from connection setup through completion of the check. Successful requests include the body read and any JSON validation. Non-200 requests end at headers. Readiness is excluded. Sort the durations and select rank `ceil(0.95 × count)`. With fewer than 20 samples this is the maximum. The optional `--max-p95-ms` uses a positive whole number. Equality passes. Display rounding never determines the result.
+
+| Exit | Meaning | Pipeline response |
 | --- | --- | --- |
-| `--demo healthy` | 20/20 | Pass |
-| `--demo regression` | 17/20 | Block three HTTP 503s |
-| `--demo login` | 0/20 valid JSON responses | Block an HTML sign-in page returning 200 |
-| `--demo drift` | 20/20 baseline → 19/20 candidate | Block a five-point drop |
+| 0 | All configured checks passed | Allow the next stage |
+| 1 | Readiness, response, latency or baseline check failed | Hold promotion and inspect the report |
+| 2 | Invalid arguments or report write failure | Fix the job and rerun it |
 
-![Offline report comparing a 100% baseline to a 95% candidate with request 9 failing](https://github.com/ppsudipta/release-reliability/releases/download/v0.3.0/preview.png)
+Use `--format json` to capture the decision, explanation, ordered work durations in milliseconds and one-based failure positions. Output defaults to text in a terminal and JSON when piped. HTML reports work offline. They omit request URLs and response bodies.
 
 ## Compare your builds
 
@@ -38,7 +70,7 @@ Start a known-good build on port 8000 and a candidate on port 8001. Use the same
 ```sh
 python3 release-check.pyz --baseline-port 8000 --port 8001 \
   --ready /health --work /api/products --require-key products \
-  --samples 20 --min-pct 95 --max-drop-pp 0 --html build-42.html
+  --samples 20 --min-pct 95 --max-p95-ms 350 --max-drop-pp 0 --html compare-42.html
 ```
 
 Both builds must pass the absolute check. The candidate must also stay within the allowed drop in **percentage points**. A drop from 100% to 95% fails at the default of 0 and passes at 5. Counts are compared before rounding. An unhealthy baseline blocks promotion. Both services are sampled in sequence, so changing conditions can influence the result. A small sample can catch a fault but cannot prove a statistically significant regression.
@@ -50,7 +82,7 @@ For a single service, leave out `--baseline-port` and `--max-drop-pp`. Write JSO
 For a reusable command, use [pipx](https://pipx.pypa.io/). The Python download above also works without pipx or Git.
 
 ```sh
-pipx install git+https://github.com/ppsudipta/release-reliability.git@v0.3.0
+pipx install git+https://github.com/ppsudipta/release-reliability.git@v0.4.0
 release-check --demo healthy
 ```
 
@@ -63,40 +95,6 @@ python3 release_check.py --demo healthy
 python3 -m unittest discover -s tests -v
 ```
 
-## What counts as success?
-
-
-1. The readiness route must return exactly 200. Otherwise the check stops before sampling.
-2. Send 20 sequential GET requests to the work route. Require HTTP 200. Redirects fail. When a key is requested, HTML login pages and JSON objects missing that key also fail.
-3. Compare the exact success count with the threshold. At 95%, 19/20 passes and 18/20 blocks. Display rounding never determines the decision.
-
-| Exit | Meaning |
-| --- | --- |
-| 0 | Passed |
-| 1 | Readiness or request check failed |
-| 2 | Invalid arguments or report write error |
-
-Output defaults to text in a terminal and JSON when piped. Use `--format json` or `--format text` to override it. Responses are summarized without recording bodies. Use a separate job deadline in CI.
-
-## GitHub Actions
-
-Use this step in your own workflow **after** starting the test service on the same Linux runner with Python 3.10+ and Bash. No checkout of this tool is needed.
-
-```yaml
-- name: Verify products before promotion
-  uses: ppsudipta/release-reliability@v0.3.0
-  timeout-minutes: 2
-  with:
-    port: '8001'
-    ready: /health
-    work: /api/products
-    require-key: products
-    samples: '20'
-    min-pct: '95'
-```
-
-The step writes a job summary, exposes `decision` and `success-pct` outputs, and fails on a blocked candidate. To compare a second running service, add `baseline-port: '8000'` and `max-drop-pp: '0'` under `with`. Set a job deadline appropriate to the number of checks.
-
 ## Prometheus and Grafana
 
 Use `--format prometheus` for a metrics snapshot. The [setup guide](monitoring/README.md) explains how to publish it through node_exporter and import the [dashboard](monitoring/grafana.json). The metrics describe the most recent check. No monitoring service is required to use the CLI.
@@ -107,27 +105,18 @@ Use `--format prometheus` for a metrics snapshot. The [setup guide](monitoring/R
 
 ```sh
 docker build -t release-check:local .
-docker run --rm --network none release-check:local --demo healthy
+docker run --rm --network container:my-test-app release-check:local --port 8001 \
+  --ready /health --work /api/products --require-key products --max-p95-ms 350
 ```
 
-To check another container, share its network namespace with `--network container:my-test-app` instead of `--network none` and supply the app's internal port and routes. Loopback inside an isolated container addresses that container.
-
-## Explore the original rollback lab
-
-```sh
-python3 release_lab.py --scenario regression
-python3 release_lab.py --scenario healthy
-```
-
-The lab measures a known-good baseline, tries the candidate and simulates rollback inside the same process if needed. In the regression, 20/20 baseline requests succeed, 17/20 candidate requests succeed, and 20/20 recovery requests succeed. A bad baseline aborts the experiment. [Measured JSON](https://github.com/ppsudipta/release-reliability/releases/download/v0.1.0/result.json)
-
-**The two commands have different jobs.** The lab returns 0 when the scenario behaves as expected, including an expected rollback. The release checker returns 1 when a candidate fails the gate. Use the checker for CI. [Watch the original lab](https://github.com/ppsudipta/release-reliability/releases/download/v0.1.0/walkthrough.mp4). Neither command deploys or rolls back infrastructure.
+Use the running application container’s name and internal port. The checker shares its network namespace. Starting the image without a target exits 2.
 
 ## Limits
 
 - The checker samples between 1 and 100 sequential requests. A small synthetic sample cannot establish long-term availability, latency or capacity. Choose a threshold appropriate for your workload.
-- Only local HTTP, with a two-second socket timeout. No authentication, query strings or TLS. JSON validation checks key presence only and reads up to 64 KiB plus one byte to detect oversized bodies.
-- The demo simulates faults. Real rollout decisions also need representative traffic, a safe recovery plan and checks for irreversible side effects.
+- Only local HTTP, with a two-second socket timeout per blocking operation. Use a separate job deadline in CI. No authentication, query strings or TLS. JSON validation checks key presence only.
+- **Upgrading from 0.3** — Successful work responses must now fit within 1 MiB, or 64 KiB with JSON validation. Use a small, bounded route. The container no longer runs a synthetic success by default.
+- The gate reports a decision. Your pipeline owns deployment, traffic shifting and rollback. Use representative traffic, monitoring and a tested recovery plan for production. The [original rollback exercise](release_lab.py) is separate from the CI command.
 
 ## Contribute
 

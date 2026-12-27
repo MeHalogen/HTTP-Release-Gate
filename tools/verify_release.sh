@@ -17,8 +17,8 @@ assert data["baseline"]["success_pct"] == 100 and data["success_pct"] == 95
 assert data["failures"] == [{"request": 9, "outcome": "http_503"}]
 assert len(json.loads(Path("evidence/grafana.json").read_text())["panels"]) == 5
 PY
-python3 evidence/release-check.pyz --demo drift --max-drop-pp 5 --format prometheus > "$RUNNER_TEMP/snapshot.prom"
+python3 evidence/release-check.pyz --demo drift --max-drop-pp 5 --max-p95-ms 1000 --format prometheus > "$RUNNER_TEMP/snapshot.prom"
 docker run -i --rm --network none --entrypoint /bin/promtool prom/prometheus:v3.17.0 check metrics < "$RUNNER_TEMP/snapshot.prom"
-google-chrome --headless --no-sandbox --disable-gpu --hide-scrollbars --window-size=920,820 \
+google-chrome --headless --no-sandbox --disable-gpu --hide-scrollbars --window-size=920,930 \
   --screenshot="$PWD/evidence/preview.png" "file://$PWD/evidence/comparison.html"
 test -s evidence/preview.png

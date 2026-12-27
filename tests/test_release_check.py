@@ -8,6 +8,8 @@ import threading
 import unittest
 
 from release_check import check, probe
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.count += 1
@@ -32,17 +34,24 @@ class Handler(BaseHTTPRequestHandler):
             base_json = '{"products":[]}'
             body = (base_json + " " * (65537 - len(base_json))).encode("ascii")
             assert len(body) == 65537
+        elif self.path == "/oversized":
+            body = b"x" * (1024 * 1024 + 1)
         self.send_response(code)
         if code == 302:
             self.send_header("Location", "/products")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(len(body) + int(self.path == "/short")))
         self.end_headers()
         self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
 
 
 def invoke(port, *args):
     return subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1].joinpath("release_check.py")),
                            "--port", str(port), *args], capture_output=True, text=True, timeout=10)
+
+
 class Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -84,6 +93,12 @@ class Tests(unittest.TestCase):
     def test_size_limit(self):
         self.assertEqual(probe(self.port, "/exact", "products"), "ok")
         self.assertEqual(probe(self.port, "/big", "products"), "body_too_large")
+
+    def test_status_only_body_limits(self):
+        for route, outcome in [("/short", "truncated_body"), ("/oversized", "body_too_large")]:
+            report = check(self.port, "/ready", route, 1, 100, None)
+            self.assertEqual(report["decision"], "block")
+            self.assertEqual(report["outcomes"], {outcome: 1})
 
     def test_redirect(self):
         self.assertEqual(probe(self.port, "/redirect"), "http_302")

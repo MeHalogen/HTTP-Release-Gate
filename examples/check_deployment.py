@@ -42,9 +42,12 @@ def main():
     parser.add_argument("--ready", default="/ready")
     parser.add_argument("--work", default="/work")
     parser.add_argument("--require-key")
+    parser.add_argument("--max-p95-ms", type=int)
     args = parser.parse_args()
     if not 1 <= args.container_port <= 65535:
         parser.error("invalid container port")
+    if args.max_p95_ms is not None and args.max_p95_ms <= 0:
+        parser.error("max-p95-ms must be positive")
     base = ["kubectl", f"--context={args.context}", f"--namespace={args.namespace}"]
     target = f"deployment/{args.deployment}"
     try:
@@ -60,6 +63,8 @@ def main():
                          "--ready", args.ready, "--work", args.work]
                 if args.require_key is not None:
                     check.extend(["--require-key", args.require_key])
+                if args.max_p95_ms is not None:
+                    check.extend(["--max-p95-ms", str(args.max_p95_ms)])
                 return subprocess.run(check, timeout=65).returncode
             finally:
                 if proc.poll() is None:

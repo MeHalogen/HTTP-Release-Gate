@@ -38,7 +38,8 @@ esac
             wrapper = Path(__file__).resolve().parents[1] / "examples/check_deployment.py"
             return subprocess.run([sys.executable, str(wrapper), "--context", "sandbox",
                                    "--namespace", "demo", "--deployment", "shop",
-                                   "--container-port", "8080", "--require-key", "status"],
+                                   "--container-port", "8080", "--require-key", "status",
+                                   "--max-p95-ms", "1500"],
                                   text=True, capture_output=True, timeout=10,
                                   env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"],
                                        "FAIL": fail, "PORT": str(port)})
@@ -52,6 +53,7 @@ esac
                 result = self.invoke(port)
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(json.loads(result.stdout)["samples"], 20)
+                self.assertEqual(json.loads(result.stdout)["max_p95_ms"], 1500)
 
     def test_stop_on_rollout_or_forward_failure(self):
         for step in ["rollout", "forward"]:
