@@ -1,6 +1,5 @@
-name: Release Check
-description: Gate an HTTP build on response validity, error rate and p95 latency on the same runner.
-author: Sudipta Patra
+name: HTTP Release Gate
+description: Block a release when a local HTTP API fails readiness, JSON, error rate or p95 latency checks.
 branding:
   icon: check-circle
   color: green
@@ -48,7 +47,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Run HTTP release check
+    - name: Run HTTP Release Gate
       id: gate
       shell: bash
       env:

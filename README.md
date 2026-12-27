@@ -20,11 +20,11 @@ At least 49 of 50 requests must succeed. The 48th fastest work request must fini
 
 ## GitHub Actions
 
-Add this step after starting your candidate on a Linux runner with Python 3.10+ and Bash. Put deployment in a subsequent step or job that depends on a successful check. For a controlled rollout, pin the action to a reviewed full commit SHA.
+**HTTP Release Gate** is the GitHub Action for Release Check. Start the candidate on the same Linux runner with Python 3.10+ and Bash. Add the step below before deployment. It uses the reviewed commit for [v0.4.0](https://github.com/ppsudipta/release-reliability/releases/tag/v0.4.0) and needs no secrets or external services.
 
 ```yaml
 - name: Verify products before promotion
-  uses: ppsudipta/release-reliability@v0.4.0
+  uses: ppsudipta/release-reliability@6ec0d468b9c565e36e6a281b00a10885ddc14dbc # v0.4.0
   timeout-minutes: 3
   with:
     port: '8001'
@@ -36,7 +36,18 @@ Add this step after starting your candidate on a Linux runner with Python 3.10+ 
     max-p95-ms: '350'
 ```
 
-A blocked candidate fails the step. The job summary explains why. Outputs are `decision`, `success-pct`, `error-pct` and `p95-ms`. Metrics are empty when readiness fails. To compare a second build, add `baseline-port: '8000'` and `max-drop-pp: '0'`.
+A blocked candidate fails the step. Keep deployment dependent on a successful check. The job summary explains the decision. Outputs are `decision`, `success-pct`, `error-pct` and `p95-ms`. Metrics are empty when readiness fails.
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `port` | Required | Candidate HTTP port on 127.0.0.1 |
+| `ready`, `work` | `/ready`, `/work` | Distinct, read-only GET routes |
+| `require-key` | Off | Require this top-level key in the JSON response |
+| `samples` | 20 | Send 1–100 sequential work requests |
+| `min-pct` | 95 | Minimum whole-number success percentage, from 1 to 100 |
+| `max-p95-ms` | Off | Maximum p95 duration in whole milliseconds |
+| `baseline-port` | Off | Compare a known-good build on a different local port |
+| `max-drop-pp` | 0 when comparing | Maximum success-rate drop in percentage points |
 
 ## Check a Kubernetes pod
 
@@ -126,6 +137,6 @@ Use the running application container’s name and internal port. The checker sh
 
 ## Contribute
 
-[Run the tests and propose a change](CONTRIBUTING.md) or [report a reproducible problem](https://github.com/ppsudipta/release-reliability/issues/new/choose). If this helps your next rollout review, star the repository to find it again.
+[Find a good first issue](https://github.com/ppsudipta/release-reliability/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) · [Run the tests and propose a change](CONTRIBUTING.md) · [Report a reproducible problem](https://github.com/ppsudipta/release-reliability/issues/new/choose)
 
 To record the original walkthrough, install Playwright and Chromium in a local environment, install ffmpeg and run `python3 record_walkthrough.py`. Recording is optional. The tests and CLI require none of these tools.
