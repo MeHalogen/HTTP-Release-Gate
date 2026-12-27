@@ -91,8 +91,11 @@ jobs:
           python -m pip install build twine pipx
           python -m build --outdir evidence
           python -m twine check --strict evidence/*.whl evidence/*.tar.gz
-          pipx install --pip-args=--no-index evidence/*.whl
-          "$HOME/.local/bin/http-release-gate" --demo healthy --format text
+          export PIPX_HOME="$(mktemp -d "$RUNNER_TEMP/pipx.XXXXXX")"
+          export PIPX_BIN_DIR="$PIPX_HOME/bin" PIPX_MAN_DIR="$PIPX_HOME/man"
+          export PIPX_SHARED_LIBS="$PIPX_HOME/shared"
+          python -m pipx install evidence/*.whl
+          "$PIPX_BIN_DIR/http-release-gate" --demo healthy --format text
           (cd evidence && sha256sum release-check.pyz *.whl *.tar.gz > SHA256SUMS)
       - name: Check Python 3.10 compatibility
         uses: actions/setup-python@v7
