@@ -1,0 +1,45 @@
+name: Publish tested Docker Hub image
+on:
+  workflow_dispatch:
+    inputs:
+      namespace:
+        description: Verified Docker Hub username
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository_id == '1503407516' && github.repository_owner_id == '38002776' && github.ref == 'refs/heads/main'
+    environment: dockerhub
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HUB_USER: ${{ inputs.namespace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/v0.6.0
+          persist-credentials: false
+      - name: Build the release and verify both outcomes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HUB_USER" =~ ^[a-z0-9][a-z0-9_-]{2,38}$ ]]
+          image="docker.io/$HUB_USER/http-release-gate:0.6.0"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" -t "$image" .
+          docker run --rm --network none "$image" --demo healthy
+          status=0
+          docker run --rm --network none "$image" --demo login || status=$?
+          test "$status" = 1
+      - name: Publish only the tested version
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -eu
+          test -n "$TOKEN"
+          trap 'docker logout' EXIT
+          printf '%s' "$TOKEN" | docker login -u "$HUB_USER" --password-stdin
+          docker push "$IMAGE"
+          docker manifest inspect "$IMAGE" > /dev/null

@@ -1,0 +1,12 @@
+port: 18887
+timeout-ms: 2000
+endpoints:
+  - route: /work
+    require-key: products
+    samples: 5
+    min-pct: 100
+    max-p95-ms: 500
+  - route: /version
+    require-key: version
+    expect-json: '2'
+    samples: 2

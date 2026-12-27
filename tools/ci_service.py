@@ -11,6 +11,8 @@ class Products(BaseHTTPRequestHandler):
         body = b'{"products":[]}'
         if path == "/ready":
             body = b"ok"
+        elif path == "/version":
+            body = b'{"version":2}'
         elif path == "/login":
             body = b"<html>Sign in</html>"
         elif path not in {"/work", "/slow"}:

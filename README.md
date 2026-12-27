@@ -2,14 +2,14 @@
 
 **Stop a release when your API returns the wrong data or responds too slowly.** Run a check on your CI runner before deployment. Get a pass or block decision, the error rate and p95 latency.
 
-![Two CI runs with 20 valid HTTP 200 responses each. The second exceeds the 250 ms p95 limit and is blocked.](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.5.1/latency.gif)
+![Two CI runs with 20 valid HTTP 200 responses each. The second exceeds the 250 ms p95 limit and is blocked.](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.6.0/latency.gif)
 
 ## GitHub Actions
 
 Start your API on the same Linux runner with Python 3.10+ and Bash. A port and one route are enough.
 
 ```yaml
-- uses: ppsudipta/HTTP-Release-Gate@v0.5.1
+- uses: ppsudipta/HTTP-Release-Gate@v0.6.0
   with:
     port: '8001'
     route: '/products.json?limit=5'
@@ -39,9 +39,12 @@ To check your own service on 127.0.0.1, change the port, route and expected JSON
 http-release-gate --port 8001 --route '/products?limit=5' --require-key products
 ```
 
-For a standalone download, get [release-check.pyz](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.5.1/release-check.pyz) and run `python3 release-check.pyz --demo healthy`. The [GitHub release](https://github.com/ppsudipta/HTTP-Release-Gate/releases/tag/v0.5.1) includes the wheel and checksums.
+For a standalone download, get [release-check.pyz](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.6.0/release-check.pyz) and run `python3 release-check.pyz --demo healthy`. The [GitHub release](https://github.com/ppsudipta/HTTP-Release-Gate/releases/tag/v0.6.0) includes the wheel and checksums.
 
 ## Choose your next check
+
+- [Check multiple endpoints with YAML, assert JSON values and export JUnit](https://github.com/ppsudipta/HTTP-Release-Gate/blob/main/docs/usage.md#check-multiple-endpoints)
+- [Check a Laravel API](https://github.com/ppsudipta/HTTP-Release-Gate/tree/main/examples/laravel)
 
 - [Use a private API, verified HTTPS or a JSON POST](https://github.com/ppsudipta/HTTP-Release-Gate/blob/main/docs/usage.md#requests)
 - [Set limits, read exit codes or compare two builds](https://github.com/ppsudipta/HTTP-Release-Gate/blob/main/docs/usage.md)

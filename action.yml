@@ -7,7 +7,19 @@ branding:
 inputs:
   port:
     description: HTTP port on 127.0.0.1
-    required: true
+    required: false
+  config:
+    description: YAML policy file instead of port (requires PyYAML)
+    default: ''
+  junit:
+    description: Create a new JUnit XML file
+    default: ''
+  timeout-ms:
+    description: Socket timeout in milliseconds (1 to 60000)
+    default: ''
+  expect-json:
+    description: Exact JSON scalar for require-key
+    default: ''
   baseline-port:
     description: Optional local reference port
     default: ''
@@ -42,8 +54,8 @@ inputs:
     description: Number of requests from 1 to 100, defaults to 20 for GET and 1 for POST
     default: ''
   min-pct:
-    description: Minimum percentage of successful requests
-    default: '95'
+    description: Minimum percentage of successful requests (default 95)
+    default: ''
   max-p95-ms:
     description: Optional p95 work request budget in whole milliseconds
     default: ''
@@ -69,6 +81,10 @@ runs:
       env:
         CHECK_BASELINE: ${{ inputs.baseline-port }}
         CHECK_DROP: ${{ inputs.max-drop-pp }}
+        CHECK_CONFIG: ${{ inputs.config }}
+        CHECK_JUNIT: ${{ inputs.junit }}
+        CHECK_TIMEOUT: ${{ inputs.timeout-ms }}
+        CHECK_EXPECT: ${{ inputs.expect-json }}
         CHECK_PORT: ${{ inputs.port }}
         CHECK_ROUTE: ${{ inputs.route }}
         CHECK_HTTPS: ${{ inputs.https }}

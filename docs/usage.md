@@ -1,6 +1,6 @@
 # HTTP Release Gate reference
 
-Use the installed `http-release-gate` command, `python3 release-check.pyz` or `python3 -m http_release_gate` from the repository root. Existing `release-check` commands and the source launcher `python3 release_check.py` still work. Check [SHA256SUMS](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.5.1/SHA256SUMS) alongside the downloads.
+Use the installed `http-release-gate` command, `python3 release-check.pyz` or `python3 -m http_release_gate` from the repository root. Existing `release-check` commands and the source launcher `python3 release_check.py` still work. Check [SHA256SUMS](https://github.com/ppsudipta/HTTP-Release-Gate/releases/download/v0.6.0/SHA256SUMS) alongside the downloads.
 
 ## Requests
 
@@ -26,7 +26,7 @@ Use an ASCII path beginning with a single slash. URL-encode spaces and non-ASCII
 Set a CI secret to the complete Authorization header value, including its scheme. For the CLI, supply the variable name using `--auth-env API_AUTH`. For GitHub Actions, use `auth: 'true'`. A missing or empty variable stops the check before any request. Use only trusted code and an isolated test service with a limited test credential. Never send secrets to a contributor's unreviewed build.
 
 ```yaml
-- uses: ppsudipta/HTTP-Release-Gate@v0.5.1
+- uses: ppsudipta/HTTP-Release-Gate@v0.6.0
   env:
     HTTP_RELEASE_GATE_AUTHORIZATION: ${{ secrets.TEST_API_AUTH }}
   with:
@@ -66,7 +66,7 @@ At least 49 of 50 requests must succeed and the 48th fastest request must comple
 3. Compare the exact success count against the configured minimum. Equality passes.
 4. Measure every work attempt from connection setup through completion, including failures. For HTTP 200 this includes reading the body and any JSON validation. Other responses stop at the headers. Exclude readiness. Sort durations and take rank `ceil(0.95 × count)`. Below 20 samples this is the maximum. Compare before rounding. Equality passes.
 
-The timeout is two seconds per blocking socket operation. Set a separate total job deadline. A small sequential sample can catch a regression but cannot establish long-term availability.
+The default timeout is two seconds per blocking socket operation. Set a separate total job deadline. A small sequential sample can catch a regression but cannot establish long-term availability.
 
 ## Exit codes and reports
 
@@ -103,3 +103,61 @@ docker run --rm --network container:my-test-app http-release-gate:local --port 8
 ```
 
 Use the running application container’s name and internal port. The checker shares its network namespace. Starting the image without a target exits 2.
+
+## Check multiple endpoints
+
+Use a single YAML file for up to 20 GET routes on one loopback port. The [sample policy](../examples/gate.yml) checks products and the API version. From a checkout, start `python3 tools/ci_service.py` in one terminal. Run these commands in a second terminal.
+
+```sh
+pipx install http-release-gate
+http-release-gate --config examples/gate.yml --format text --junit gate.xml
+```
+
+The CLI installation and Docker image include PyYAML. For the standalone archive, source checkout or Action, install `python3 -m pip install "PyYAML>=6.0.2,<7"` into the same Python environment for YAML support. Single checks still work with just the standard library.
+
+```yaml
+port: 18887
+timeout-ms: 2000
+endpoints:
+  - route: /work
+    require-key: products
+    samples: 5
+    min-pct: 100
+    max-p95-ms: 500
+  - route: /version
+    require-key: version
+    expect-json: '2'
+    samples: 2
+```
+
+Every route is checked in order, even after a block. Each must meet its own thresholds. The output uses endpoint numbers in file order to avoid disclosing URLs or expected values. A failed policy exits 1. Invalid configuration exits 2 before sending traffic. Files must fit in 64 KiB. Duplicate keys, anchors, aliases, explicit tags and unknown options are rejected.
+
+The top-level port and endpoints are required. Each endpoint needs a route. Defaults are 20 samples and 95% minimum success. Endpoint timeout overrides the file timeout. The optional p95 budget ranges from 1 to 3600000 ms. Suite mode supports `--https`, `--ca-file`, text, JSON and JUnit. Use single-check mode for authenticated calls, POST, comparisons, readiness, HTML and Prometheus.
+
+### Values, timeouts and JUnit
+
+```sh
+http-release-gate --port 18887 --route /version --require-key version \
+  --expect-json 2 --timeout-ms 1500 --junit version.xml
+```
+
+Use a JSON scalar after `--expect-json`. The value and type must match. A missing key returns `missing_key`, and a different value returns `value_mismatch`. In YAML put the JSON literal inside a string, such as `'true'`, `'null'`, `'2'` or `'"ready"'`. Use only non-sensitive test assertions. A bare NaN or infinity in a checked JSON response is invalid.
+
+The socket timeout is 1–60000 milliseconds per blocking operation, including readiness, with a default of 2000. A timeout counts as a transport error. Set a separate CI job deadline. JUnit writes one test case per check and refuses to overwrite a file. Archive the XML even on failure.
+
+### GitHub Actions with YAML
+
+```yaml
+- run: python3 -m pip install "PyYAML>=6.0.2,<7"
+- uses: ppsudipta/HTTP-Release-Gate@v0.6.0
+  with:
+    config: examples/gate.yml
+    junit: gate.xml
+- uses: actions/upload-artifact@v7
+  if: always()
+  with:
+    name: junit
+    path: gate.xml
+```
+
+Start your app and check out the policy first. In suite mode the Action exports the overall `decision` and writes a per-route table to the job summary. Single checks also support `expect-json`, `timeout-ms` and `junit` inputs. The project's [own CI workflow](../.github/workflows/release-reliability-tests.yml) posts one updated comment on same-repository PRs in a separate job without a checkout. Forks receive job summaries only. Using the Action alone does not grant write permissions or post comments.

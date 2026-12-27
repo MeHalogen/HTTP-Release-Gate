@@ -9,6 +9,8 @@ import ssl
 
 @dataclass(frozen=True)
 class Request:
+    timeout_ms: int = 2000
+    expected: tuple = ()
     tls: ssl.SSLContext | None = None
     authorization: str | None = field(default=None, repr=False)
     body: bytes | None = field(default=None, repr=False)

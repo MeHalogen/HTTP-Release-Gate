@@ -9,7 +9,8 @@ import sys
 def main():
     cli = Path(__file__).resolve().parents[1] / "release_check.py"
     command = [sys.executable, "-E", "-s", str(cli), "--format=json"]
-    for option, name in (("port", "PORT"), ("route", "ROUTE"), ("work", "WORK"),
+    for option, name in (("port", "PORT"), ("config", "CONFIG"), ("junit", "JUNIT"),
+                         ("timeout-ms", "TIMEOUT"), ("expect-json", "EXPECT"), ("route", "ROUTE"), ("work", "WORK"),
                          ("ready", "READY"), ("samples", "SAMPLES"), ("min-pct", "MIN"),
                          ("baseline-port", "BASELINE"), ("max-drop-pp", "DROP"),
                          ("max-p95-ms", "P95"), ("require-key", "KEY"), ("ca-file", "CA")):
@@ -35,6 +36,17 @@ def main():
     report = json.loads(result.stdout)
     print(result.stdout, end="")
     decision = report["decision"]
+    if "endpoints" in report:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print(f"decision={decision}", file=output)
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            print(f"### HTTP Release Gate · {decision.upper()}\n", file=summary)
+            print("| Endpoint | Decision | Success | p95 (ms) | Explanation |", file=summary)
+            print("| --- | --- | ---: | ---: | --- |", file=summary)
+            for index, row in enumerate(report["endpoints"], 1):
+                print(f"| {index} | {row['decision']} | {row['success_pct']}% | "
+                      f"{row['p95_ms']:.2f} | {row['explanation']} |", file=summary)
+        return result.returncode
     pct = report["success_pct"]
     success = "Skipped" if pct is None else f"{pct:g}%"
     passed = report["outcomes"].get("ok", 0)

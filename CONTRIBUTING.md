@@ -1,6 +1,6 @@
 # Contributing
 
-The goal is a small, predictable smoke test that runs locally with Python 3.10+ and no required cloud accounts or third-party runtime packages.
+The goal is a small, predictable smoke test that runs locally with Python 3.10+ and no required cloud accounts. YAML configuration uses PyYAML.
 
 1. Check open issues and pull requests. For a large change, discuss the use case before coding.
 2. Fork the repository and create a short branch based on main.
@@ -8,6 +8,7 @@ The goal is a small, predictable smoke test that runs locally with Python 3.10+ 
 4. Run the checks below. Explain the behaviour before and after, the commands run and any checks you could not run.
 
 ```sh
+python3 -m pip install "PyYAML>=6.0.2,<7"
 python3 -m unittest discover -s tests -v
 python3 -m http_release_gate.lab --scenario regression
 python3 -m http_release_gate.lab --scenario healthy

@@ -1,5 +1,7 @@
 """Check a local HTTP service before promoting a build. Python 3.10+."""
 import argparse
+from dataclasses import replace
+from .suite import assertion, integer, load_policy, write_junit
 from collections import Counter
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 import json
@@ -16,9 +18,9 @@ MAX_WORK_BODY = 1024 * 1024
 
 def probe(port, endpoint, required_key=None, *, read_body=False, request=Request()):
     if request.tls:
-        connection = HTTPSConnection("127.0.0.1", port, timeout=2, context=request.tls)
+        connection = HTTPSConnection("127.0.0.1", port, timeout=request.timeout_ms / 1000, context=request.tls)
     else:
-        connection = HTTPConnection("127.0.0.1", port, timeout=2)
+        connection = HTTPConnection("127.0.0.1", port, timeout=request.timeout_ms / 1000)
     headers = {"Connection": "close"}
     if request.authorization is not None:
         headers["Authorization"] = request.authorization
@@ -45,6 +47,10 @@ def probe(port, endpoint, required_key=None, *, read_body=False, request=Request
                 return "invalid_json"
             if not isinstance(data, dict) or required_key not in data:
                 return "missing_key"
+            if request.expected:
+                actual, expected = data[required_key], request.expected[0]
+                if type(actual) is not type(expected) or actual != expected:
+                    return "value_mismatch"
         return "ok"
     except (OSError, HTTPException):
         return "transport_error"
@@ -54,7 +60,7 @@ def probe(port, endpoint, required_key=None, *, read_body=False, request=Request
 
 def check(port, ready, work, samples, min_pct, key, max_p95_ms=None, *, request=Request()):
     # Only the work route receives credentials or a body.
-    readiness = "skipped" if ready is None else probe(port, ready, request=Request(tls=request.tls))
+    readiness = "skipped" if ready is None else probe(port, ready, request=Request(tls=request.tls, timeout_ms=request.timeout_ms))
     results = Counter()
     failures = []
     durations = []
@@ -142,9 +148,46 @@ def prometheus(report):
     return "\n".join(lines)
 
 
+def run_suite(args, parser):
+    allowed = {"config", "format", "junit", "https", "ca_file", "method", "interactive"}
+    if (any(v is not None for k, v in vars(args).items() if k not in allowed)
+            or args.method != "GET" or args.format == "prometheus"):
+        parser.error("--config supports GET, HTTPS, JUnit and text or JSON output")
+    try:
+        args.port, endpoints = load_policy(args.config)
+        base = request_options(args)
+    except ValueError as exc:
+        parser.error(str(exc))
+    reports = []
+    for endpoint in endpoints:
+        request = replace(base, timeout_ms=endpoint.timeout, expected=endpoint.expected)
+        report = check(args.port, None, endpoint.route, endpoint.samples, endpoint.minimum,
+                       endpoint.key, endpoint.budget, request=request)
+        report["explanation"] = explain(report)
+        reports.append(report)
+    passed = all(r["decision"] == "pass" for r in reports)
+    decision = "pass" if passed else "block"
+    if args.junit is not None:
+        try:
+            write_junit(args.junit, reports)
+        except OSError:
+            parser.error("cannot create JUnit report")
+    if args.format == "text" or (args.format is None and sys.stdout.isatty()):
+        for i, report in enumerate(reports, 1):
+            print(f"Endpoint {i}\n{render(report)}")
+        print("Overall", decision.upper())
+    else:
+        print(json.dumps({"decision": decision, "endpoints": reports}, sort_keys=True))
+    return int(not passed)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--config", metavar="YAML", help="check a list of local GET endpoints")
+    parser.add_argument("--timeout-ms", type=int, help="socket timeout in milliseconds (default 2000)")
+    parser.add_argument("--expect-json", help="exact JSON scalar for --require-key")
+    parser.add_argument("--junit", metavar="FILE", help="write a new JUnit XML report")
     mode.add_argument("--port", type=int, help="port on 127.0.0.1")
     mode.add_argument("--demo", choices=["healthy", "regression", "login", "drift"],
                       help="login returns HTML when JSON is expected")
@@ -161,11 +204,15 @@ def main(argv=None):
     parser.add_argument("--method", choices=["GET", "POST"], default="GET")
     parser.add_argument("--json-env", metavar="NAME", help="environment variable holding a repeatable JSON POST body")
     parser.add_argument("--samples", type=int, help="1 to 100 requests (default 20 GET or 1 POST)")
-    parser.add_argument("--min-pct", type=int, default=95)
+    parser.add_argument("--min-pct", type=int)
     parser.add_argument("--max-p95-ms", type=int, help="block if p95 work duration exceeds this many milliseconds")
     parser.add_argument("--require-key", help="require a top-level JSON key on work responses")
     parser.add_argument("--format", choices=["json", "text", "prometheus"])
     args = parser.parse_args(argv)
+    if args.config is not None:
+        return run_suite(args, parser)
+    if args.min_pct is None:
+        args.min_pct = 95
     if args.route:
         if args.work or args.ready:
             parser.error("use --route alone or specify --ready and --work")
@@ -184,7 +231,11 @@ def main(argv=None):
     if args.ready == args.work or args.require_key == "":
         parser.error("choose different paths and a nonempty key if used")
     try:
-        request = request_options(args)
+        timeout = integer(args.timeout_ms if args.timeout_ms is not None else 2000, "timeout-ms", 60000)
+        if args.expect_json is not None and not args.require_key:
+            parser.error("--expect-json requires --require-key")
+        expected = assertion(args.expect_json) if args.expect_json is not None else ()
+        request = replace(request_options(args), timeout_ms=timeout, expected=expected)
     except ValueError as exc:
         parser.error(str(exc))
     if args.interactive:
@@ -222,6 +273,11 @@ def main(argv=None):
     if baseline is not None:
         report = compare(baseline, report, args.max_drop_pp or 0)
     report["explanation"] = explain(report)
+    if args.junit is not None:
+        try:
+            write_junit(args.junit, [report])
+        except OSError:
+            parser.error("cannot create JUnit report")
     if args.html:
         try:
             with open(args.html, "x", encoding="utf-8") as file:
