@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: products
+  namespace: release-check-ci
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: products
+  template:
+    metadata:
+      labels:
+        app: products
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: products
+          image: python:3.12-slim
+          imagePullPolicy: Never
+          command: ["python", "-B", "/fixture/ci_service.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+          volumeMounts:
+            - name: fixture
+              mountPath: /fixture
+              readOnly: true
+          # The fixture listens only on the pod's loopback interface.
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -B
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18887/ready', timeout=2).read()"
+            periodSeconds: 5
+            timeoutSeconds: 4
+      volumes:
+        - name: fixture
+          configMap:
+            name: products

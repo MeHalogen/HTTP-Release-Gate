@@ -21,3 +21,15 @@ The script waits for rollout status, opens an ephemeral loopback port to one sel
 A passing result covers one pod. It does not test the Ingress, load balancer, TLS termination, traffic distribution or every replica. For a busy deployment, coordinate rollouts so a second revision cannot replace the candidate between checks. Use only safe GET routes.
 
 Run `python3 -m unittest discover -s tests -v` from the root to exercise the wrapper with a simulated kubectl command and real local HTTP requests.
+
+## Verify the Kubernetes integration
+
+Open a [Release Check workflow run](https://github.com/ppsudipta/release-reliability/actions/workflows/release-reliability-tests.yml) on main. The `kubernetes-gate` job runs the wrapper against a [one-pod deployment](../tests/kind/deployment.yaml) in an ephemeral kind cluster. The product API binds only to loopback in that pod. Each route has the same 250 ms p95 ceiling and requires the `products` JSON key.
+
+| Request path | Expected valid responses | Expected decision |
+| --- | --- | --- |
+| `/work` | 20/20 | Pass |
+| `/slow` | 20/20 | Block on latency |
+| `/login` | 0/20 | Block on invalid JSON |
+
+The [test harness](../tests/kind/verify.py) checks readiness, response counts, the reason for a block and the process exit code. The GitHub job summary shows measured p95 values. Its `kubernetes-gate` artifact holds the individual reports. The workflow creates its own fixture and cluster. You only need the wrapper to check an existing deployment.

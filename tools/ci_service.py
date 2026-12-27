@@ -10,6 +10,8 @@ class Products(BaseHTTPRequestHandler):
         body = b'{"products":[]}'
         if self.path == "/ready":
             body = b"ok"
+        elif self.path == "/login":
+            body = b"<html>Sign in</html>"
         elif self.path not in {"/work", "/slow"}:
             self.send_error(404)
             return

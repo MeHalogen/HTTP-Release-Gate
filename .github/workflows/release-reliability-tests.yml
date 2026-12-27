@@ -93,6 +93,40 @@ jobs:
         with:
           name: evidence
           path: evidence/
+  kubernetes-gate:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Start a disposable local Kubernetes cluster
+        uses: helm/kind-action@ef37e7f390d99f746eb8b610417061a60e82a6cc
+        with:
+          cluster_name: release-check-ci
+          wait: 120s
+      - name: Start the isolated products pod
+        run: |
+          set -eu
+          docker pull python:3.12-slim
+          kind load docker-image python:3.12-slim --name release-check-ci
+          kubectl --context kind-release-check-ci create namespace release-check-ci
+          kubectl --context kind-release-check-ci -n release-check-ci create configmap products --from-file=tools/ci_service.py
+          kubectl --context kind-release-check-ci apply -f tests/kind/deployment.yaml
+      - name: Verify healthy, slow and invalid HTTP 200 responses through kubectl
+        run: python tests/kind/verify.py
+      - name: Inspect the isolated pod if the test failed
+        if: failure()
+        run: kubectl --context kind-release-check-ci -n release-check-ci describe pod -l app=products
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kubernetes-gate
+          path: evidence/kind/*.json
+          if-no-files-found: error
   record-walkthrough:
     needs: loopback-tests
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/improve/verified-walkthrough'
@@ -117,7 +151,7 @@ jobs:
           name: verified-release-walkthrough
           path: walkthrough-output/
   publish:
-    needs: loopback-tests
+    needs: [loopback-tests, kubernetes-gate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v0.4.0 ')
     runs-on: ubuntu-latest
     permissions:

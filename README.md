@@ -38,6 +38,12 @@ Add this step after starting your candidate on a Linux runner with Python 3.10+ 
 
 A blocked candidate fails the step. The job summary explains why. Outputs are `decision`, `success-pct`, `error-pct` and `p95-ms`. Metrics are empty when readiness fails. To compare a second build, add `baseline-port: '8000'` and `max-drop-pp: '0'`.
 
+## Check a Kubernetes pod
+
+From the source checkout, use the [Kubernetes wrapper](examples/README.md#check-a-kubernetes-deployment) to wait for a rollout, open a loopback tunnel and check one pod. The wrapper reads rollout status and uses port forwarding. It makes no deployment changes.
+
+The [Kubernetes CI job](.github/workflows/release-reliability-tests.yml) starts a disposable kind cluster. It checks a healthy JSON route, a slow JSON route and an HTML login page returning 200. The job saves all three JSON reports as the `kubernetes-gate` artifact. This exercises the pod path only. External TLS, ingress and load balancing need separate checks.
+
 ## What a failure looks like
 
 Both runs below return 20 valid HTTP 200 responses. In the second run, the [CI fixture](tools/ci_service.py) delays the bodies of requests 6 and 17 by 400 ms. The 19th fastest response misses the 250 ms budget, so the build is blocked with **zero response errors**.
